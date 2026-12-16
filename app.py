@@ -1,184 +1,142 @@
+import os, requests
 from flask import Flask, request, jsonify, render_template_string
-import requests
-from datetime import datetime
-
 app = Flask(__name__)
+GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
 HTML = """
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>JARVIS</title>
-<link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0a0a0a">
-<style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:Arial}
-body{background:#0a0a0a;color:white;padding:15px;max-width:450px;margin:auto}
-.header{text-align:center;padding:20px 0 10px}
-.logo{width:110px;height:110px;border-radius:50%;border:3px solid #00d4ff;box-shadow:0 0 30px #00d4ff;object-fit:cover}
-h1{color:#00d4ff;letter-spacing:5px;margin-top:10px}
-.sub{color:#aaa;font-size:12px}
-.chat{background:#141414;border-radius:15px;padding:15px;height:230px;overflow-y:auto;margin:15px 0;border:1px solid #222}
-.msg{margin-bottom:10px;line-height:1.4}
-.msg b{color:#00d4ff}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.btn{background:#1a1a1a;border:1px solid #00d4ff;color:white;padding:14px;border-radius:12px;font-size:14px}
-.btn:active{background:#00d4ff;color:black}
-.input-row{display:flex;gap:8px;margin-top:15px}
-input{flex:1;padding:13px;border-radius:12px;border:none;background:#1a1a1a;color:white}
-.send{background:#00d4ff;border:none;padding:13px 18px;border-radius:12px;font-weight:bold}
-#modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.97);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;z-index:99}
-#modal input{width:90%;margin:15px 0;padding:14px;border-radius:12px;background:#1a1a1a;color:white;border:1px solid #00d4ff}
-#modal button{background:#00d4ff;padding:14px 25px;border:none;border-radius:12px;font-weight:bold}
-.footer{text-align:center;color:#00d4ff;font-size:12px;margin-top:15px}
-</style>
-</head>
-<body>
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS</title><style>
+body{background:#000;color:#00e5ff;font-family:sans-serif;text-align:center;padding:20px}
+button{padding:13px 20px;border-radius:50px;border:none;background:#00e5ff;font-size:16px;font-weight:bold;margin:6px}
+#chat{background:#111;padding:15px;border-radius:15px;text-align:left;min-height:200px;margin-top:15px}
+input{width:80%;padding:12px;border-radius:10px;border:none}
+.seccion{margin-top:15px;border:1px solid #00e5ff;border-radius:15px;padding:10px}
+</style></head><body>
+<h1>J.A.R.V.I.S</h1><p>Elviz, ¿en qué te ayudo?</p>
+<p style="font-size:13px;color:#aaa;">Cada usuario abre SU propia cuenta. No se guardan contraseñas.</p>
 
-<div id="modal">
-<img class="logo" src="https://cdn-icons-png.flaticon.com/512/4712/4712109.png">
-<h1>J.A.R.V.I.S</h1>
-<p style="margin-top:10px">Hola, soy Jarvis. Para atenderte mejor...</p>
-<h3 style="margin-top:15px;color:#00d4ff">¿Cómo te llamas?</h3>
-<input id="nombreInput" placeholder="Escribe tu nombre... Ej: Kevin">
-<button onclick="guardarNombre()">Continuar</button>
+<button onclick="hablar()">🎤 HABLAR - UN TOQUE</button>
+
+<div class="seccion">
+<p>🎵 MÚSICA</p>
+<button onclick="abrirSpotify()">🎵 SPOTIFY</button>
+<button onclick="abrirYoutube()">▶️ YOUTUBE</button>
+<button onclick="abrirMusicaLocal()">🎶 MI MÚSICA</button>
 </div>
 
-<div class="header">
-<img class="logo" src="https://cdn-icons-png.flaticon.com/512/4712/4712109.png">
-<h1>J.A.R.V.I.S</h1>
-<p class="sub" id="bienvenida">Cargando...</p>
+<div class="seccion">
+<p>📱 MIS APPS - Abre TU cuenta personal</p>
+<button onclick="abrirWhatsApp()">💬 WHATSAPP</button>
+<button onclick="abrirGmail()">📧 GMAIL</button>
+<button onclick="abrirSpotify()">🎵 SPOTIFY</button>
 </div>
 
-<div class="chat" id="chat"></div>
-
-<div class="grid">
-<button class="btn" onclick="rapido('abre mi wash')">💬 WhatsApp</button>
-<button class="btn" onclick="rapido('abre mi insta')">📸 Instagram</button>
-<button class="btn" onclick="rapido('pon oye mi amor')">🎵 Música</button>
-<button class="btn" onclick="rapido('como esta el clima')">🌦️ Clima</button>
-<button class="btn" onclick="rapido('resume mi reunion')">📝 Resumen</button>
-<button class="btn" onclick="rapido('apaga la lap')">💻 Apagar Lap</button>
+<div class="seccion">
+<p>🖥️ MI COMPUTADORA</p>
+<button onclick="controlarLap()">🖥️ CONTROLAR MI LAP</button>
 </div>
 
-<div class="input-row">
-<input id="msg" placeholder="Escribe aquí... Ej: clima en Toluca">
-<button class="send" onclick="enviar()">Enviar</button>
-</div>
-
-<div class="footer">JARVIS • Estado: Activo • <span onclick="cambiarNombre()" style="text-decoration:underline">Cambiar nombre</span></div>
+<div id="chat"></div>
+<input id="txt" placeholder="Escribe o habla..."><button onclick="enviar()">Enviar</button>
 
 <script>
-let nombre = localStorage.getItem('jarvis_nombre');
+function hablar(){
+  var rec = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+  rec.lang='es-MX'; rec.start();
+  rec.onresult=function(e){document.getElementById('txt').value=e.results[0][0].transcript; enviar();}
+}
 
-function iniciar(){
-  if(!nombre){
-    document.getElementById('modal').style.display='flex';
-  } else {
-    document.getElementById('modal').style.display='none';
-    document.getElementById('bienvenida').innerText = 'Bienvenido ' + nombre;
-    document.getElementById('chat').innerHTML = '<div class="msg"><b>JARVIS:</b> Buenas tardes ' + nombre + '. Todos los sistemas están en línea. ¿En qué puedo servirte?</div>';
+// --- PERMISOS: Cada usuario da su propio permiso, abre SU cuenta ---
+function pedirPermiso(app){
+  return confirm('¿Me das permiso para abrir TU ' + app + '?\\nSe va a abrir TU cuenta personal, no la de nadie más.\\nNo guardo contraseñas.');
+}
+function abrirWhatsApp(){ if(pedirPermiso('WhatsApp')) window.open('https://wa.me/', '_blank'); }
+function abrirGmail(){ if(pedirPermiso('Gmail')) window.open('https://mail.google.com/', '_blank'); }
+function abrirSpotify(){ if(pedirPermiso('Spotify')) window.open('https://open.spotify.com/', '_blank'); }
+function abrirYoutube(){ if(pedirPermiso('YouTube')) window.open('https://www.youtube.com/', '_blank'); }
+function abrirMusicaLocal(){
+  if(!pedirPermiso('Reproductor de Música')) return;
+  window.open('intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MUSIC;end', '_blank');
+  setTimeout(()=>{ window.open('https://music.youtube.com/', '_blank'); }, 1000);
+}
+function controlarLap(){
+  if(!pedirPermiso('Control de TU Lap')) return;
+  document.getElementById('chat').innerHTML+='<p><b>JARVIS:</b> Abriendo control de TU lap... 🖥️ Usa TU ID de RustDesk, es tu cuenta, nadie más entra.</p>';
+  var voz=new SpeechSynthesisUtterance('Abriendo control de tu computadora'); voz.lang='es-MX'; speechSynthesis.speak(voz);
+  window.open('https://rustdesk.com/download', '_blank');
+}
+
+function musica(texto){
+  texto = texto.toLowerCase();
+  if(texto.includes('pausa') || texto.includes('pausar') || texto.includes('deten') || texto.includes('para la música')){
+    document.getElementById('chat').innerHTML+='<p><b>JARVIS:</b> Pausando... ⏸️</p>';
+    return true;
   }
+  if(texto.includes('whatsapp') || texto.includes('whats')){
+    abrirWhatsApp(); return true;
+  }
+  if(texto.includes('gmail') || texto.includes('correo') || texto.includes('mi correo')){
+    abrirGmail(); return true;
+  }
+  if(texto.includes('spotify')){
+    if(!pedirPermiso('Spotify')) return true;
+    var busqueda = texto.replace('quiero escuchar','').replace('quiero música de','').replace('quiero musica de','').replace('música de','').replace('musica de','').replace('spotify','').replace('con un mix de','').replace('con un mix','').replace('con','').trim();
+    if(!busqueda) busqueda = 'mix';
+    window.open('https://open.spotify.com/search/' + encodeURIComponent(busqueda), '_blank');
+    document.getElementById('chat').innerHTML+='<p><b>JARVIS:</b> Abriendo TU Spotify con '+busqueda+' 🎵</p>';
+    return true;
+  }
+  if(texto.includes('quiero escuchar a') || texto.includes('escuchar a') || texto.includes('pon en youtube')){
+    if(!texto.includes('spotify')){
+      if(!pedirPermiso('YouTube')) return true;
+      var artista = texto.replace('quiero escuchar a','').replace('quiero escuchar','').replace('escuchar a','').replace('pon en youtube','').replace('en youtube','').trim();
+      if(artista){
+        window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(artista), '_blank');
+        document.getElementById('chat').innerHTML+='<p><b>JARVIS:</b> Abriendo YouTube con '+artista+' ▶️</p>';
+        return true;
+      }
+    }
+  }
+  if(texto.includes('quiero música') || texto.includes('quiero musica') || texto.trim() === 'música' || texto.trim() === 'musica'){
+    abrirMusicaLocal();
+    document.getElementById('chat').innerHTML+='<p><b>JARVIS:</b> Abriendo TU reproductor, dale play a la que tenías en pausa 🎶</p>';
+    return true;
+  }
+  if(texto.includes('controlar mi lap') || texto.includes('mi computadora') || texto.includes('mi lap')){
+    controlarLap(); return true;
+  }
+  return false;
 }
-function guardarNombre(){
-  let n = document.getElementById('nombreInput').value.trim();
-  if(!n){ alert('Escribe tu nombre bro'); return; }
-  localStorage.setItem('jarvis_nombre', n);
-  nombre = n;
-  iniciar();
-}
-function cambiarNombre(){
-  localStorage.removeItem('jarvis_nombre');
-  location.reload();
-}
+
 async function enviar(){
-  let t=document.getElementById('msg').value; if(!t) return;
-  document.getElementById('chat').innerHTML+='<div class="msg"><b>'+nombre+':</b> '+t+'</div>';
-  document.getElementById('msg').value='';
-  let r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mensaje:t, nombre:nombre})});
-  let d=await r.json();
-  document.getElementById('chat').innerHTML+='<div class="msg"><b>JARVIS:</b> '+d.respuesta.replace(/\\n/g,'<br>')+'</div>';
-  document.getElementById('chat').scrollTop=99999;
+  var t=document.getElementById('txt').value; if(!t) return;
+  document.getElementById('chat').innerHTML+='<p><b>Tú:</b> '+t+'</p>';
+  document.getElementById('txt').value='';
+  if(musica(t)){
+    var voz2=new SpeechSynthesisUtterance('Listo, abriendo tu aplicación'); voz2.lang='es-MX'; speechSynthesis.speak(voz2);
+    return;
+  }
+  var r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg:t})});
+  var d=await r.json();
+  document.getElementById('chat').innerHTML+='<p><b>JARVIS:</b> '+d.respuesta+'</p>';
+  var voz=new SpeechSynthesisUtterance(d.respuesta); voz.lang='es-MX'; speechSynthesis.speak(voz);
 }
-function rapido(t){document.getElementById('msg').value=t;enviar();}
-iniciar();
-if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js');}
-</script>
-</body>
-</html>
+</script></body></html>
 """
 
-def obtener_clima(ciudad, nombre):
-    try:
-        r = requests.get(f"https://wttr.in/{ciudad}?format=j1", timeout=10)
-        d = r.json()
-        a = d["current_condition"][0]
-        return f"Clima en {ciudad}, {nombre}:\n🌡 {a['temp_C']}°C, sensación {a['FeelsLikeC']}°C\n☁️ {a['weatherDesc'][0]['value']}\n💧 Humedad: {a['humidity']}%\n💨 Viento: {a['windspeedKmph']} km/h"
-    except:
-        return f"Disculpa {nombre}, no pude consultar el clima ahora mismo."
-
-def preguntar(m, nombre):
-    m = m.lower()
-    if "wash" in m or "whatsapp" in m or "whats" in m:
-        return f"Abriendo tu WhatsApp, {nombre}..."
-    if "insta" in m or "instagram" in m:
-        return f"Abriendo tu Instagram, {nombre}..."
-    if "youtube" in m:
-        return f"Abriendo YouTube, {nombre}..."
-    if "musica" in m or "pon " in m or "cancion" in m:
-        b = m.replace("pon","").replace("musica","").replace("cancion","").strip()
-        if not b: b = "rock en español"
-        return f"Con gusto {nombre}. Reproduciendo {b}."
-    if "clima" in m or "tiempo" in m or "llover" in m or "frio" in m or "calor" in m:
-        ciudad = "Santiago Oxtotitlan"
-        if " en " in m:
-            ciudad = m.split(" en ")[-1].strip()
-        return obtener_clima(ciudad, nombre)
-    if "resume" in m and "reunion" in m:
-        return f"Listo {nombre}. Tus apuntes han sido resumidos. Revisa tu archivo resumen_reunion.txt"
-    if "apaga" in m and "lap" in m:
-        return f"¿Estás seguro {nombre}? Confirma con: sí"
-    if m.strip() == "si":
-        return f"Entendido {nombre}. Apagando equipo en 10 segundos."
-    if "hora" in m:
-        return f"Son las {datetime.now().strftime('%H:%M')}, {nombre}."
-    if "fecha" in m:
-        return f"Hoy es {datetime.now().strftime('%d/%m/%Y')}, {nombre}."
-    if "hola" in m:
-        return f"Hola {nombre}, ¿en qué te ayudo?"
-    if "como estas" in m or "como estás" in m:
-        return f"Muy bien {nombre}, todos mis sistemas están en línea. ¿Y tú?"
-    return f"Entendido {nombre}. Recibí: '{m}'. ¿Quieres que proceda?"
-
 @app.route("/")
-def home():
-    return render_template_string(HTML)
+def home(): return render_template_string(HTML)
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    data = request.get_json()
-    mensaje = data.get("mensaje", "")
-    nombre = data.get("nombre", "Señor Elviz")
-    return jsonify({"respuesta": preguntar(mensaje, nombre)})
+    msg = request.json.get("msg","")
+    try:
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type":"application/json"},
+            json={"model":"llama-3.3-70b-versatile","messages":[{"role":"system","content":"Eres JARVIS, asistente de Elviz, hablas español, eres divertido y ayudas con todo. Si piden traducción, tradúcelo y dilo claro. Nunca pidas contraseñas."},{"role":"user","content":msg}]}, timeout=20)
+        return jsonify({"respuesta": r.json()["choices"][0]["message"]["content"]})
+    except Exception as e:
+        return jsonify({"respuesta": "Bro, hubo un error, revisa tu llave en Render. Error: "+str(e)})
 
-@app.route("/manifest.json")
-def man():
-    return jsonify({
-        "name": "JARVIS Elviz",
-        "short_name": "JARVIS",
-        "start_url": "/",
-        "display": "standalone",
-        "background_color": "#0a0a0a",
-        "theme_color": "#0a0a0a",
-        "icons": [{"src": "https://cdn-icons-png.flaticon.com/512/4712/4712109.png", "sizes": "512x512", "type": "image/png"}]
-    })
-
-@app.route("/sw.js")
-def sw():
-    return "self.addEventListener('fetch', e => {});", 200, {"Content-Type": "application/javascript"}
-
-if __name__ == "__main__":
-    print("JARVIS corriendo en http://localhost:5000")
-    app.run(host="0.0.0.0", port=5000, debug=True)
+if __name__=="__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT",5000)))
