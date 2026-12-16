@@ -4,7 +4,7 @@ from flask import Flask, request, jsonify
 aplicacion = Flask(__name__)
 
 # CORREGIDO 1: Ya no va la llave aquí, va en Render
-GROQ_KEY = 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", "")
+GROQ_KEY = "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", "")
 
 HTML = """
 <!DOCTYPE html>
