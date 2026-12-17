@@ -48,36 +48,16 @@ def inicio():
     h += "let c=document.getElementById('chat');"
     h += "c.innerText=c.innerText+'\\n\\nTu: '+v;"
     h += "document.getElementById('txt').value='';"
-    h += "c.innerText=c.innerText+'\\n\\nJARVIZ: Buscando en Internet...';"
     h += "let r=await fetch('/chat',"
     h += "{method:'POST',"
     h += "headers:{'Content-Type':'application/json'},"
     h += "body:JSON.stringify({msg:v})});"
     h += "let d=await r.json();"
-    h += "c.innerText=c.innerText.replace("
-    h += "'Buscando en Internet...',d.resp);"
+    h += "c.innerText=c.innerText+'\\n\\nJARVIZ: '+d.resp;"
     h += "c.scrollTop=c.scrollHeight;"
     h += "}"
     h += "</script></body></html>"
     return h
-
-def limpiar(pregunta):
-    q = pregunta.lower()
-    q = q.replace("quien", " ")
-    q = q.replace("quién", " ")
-    q = q.replace("que es", " ")
-    q = q.replace("qué es", " ")
-    q = q.replace("dime", " ")
-    q = q.replace("me puedes decir", " ")
-    q = q.replace("por que", " ")
-    q = q.replace("porque", " ")
-    q = q.replace("como", " ")
-    q = q.replace("cuando", " ")
-    q = q.replace("donde", " ")
-    q = q.replace("?", " ")
-    q = q.replace("!", " ")
-    q = q.strip()
-    return q
 
 def buscar_wiki(termino):
     try:
@@ -101,36 +81,6 @@ def buscar_wiki(termino):
             res = "Segun Wikipedia - "
             res += titulo + ": " + resumen
             return res
-    except Exception as e:
-        print("WIKI ERROR", e)
-    return None
-
-def buscar_internet(pregunta):
-    # Intento 1: con la pregunta limpia
-    limpio = limpiar(pregunta)
-    res = buscar_wiki(limpio)
-    if res:
-        return res
-    # Intento 2: con la pregunta original
-    res = buscar_wiki(pregunta)
-    if res:
-        return res
-    # Intento 3: con la ultima palabra importante
-    partes = limpio.split()
-    if len(partes) > 0:
-        res = buscar_wiki(partes[-1])
-        if res:
-            return res
-    # Intento 4: DuckDuckGo
-    try:
-        u = "https://api.duckduckgo.com/?q="
-        u += urllib.parse.quote(pregunta)
-        u += "&format=json&no_html=1"
-        r = requests.get(u, timeout=8)
-        d = r.json()
-        txt = d.get("AbstractText", "")
-        if txt:
-            return "Segun DuckDuckGo: " + txt
     except:
         pass
     return None
@@ -140,9 +90,42 @@ def chat():
     data = request.json or {}
     msg_original = data.get("msg", "")
     msg = msg_original.lower()
-    if msg.strip() == "hola":
-        return jsonify({"resp": "Hola Elviz, ya tengo Internet arreglado."})
-    # Intenta Groq primero
+    msg = msg.replace("jarvis", "").replace("jarviz", "")
+    msg = msg.replace("pue", "").strip()
+    # 1. PRIMERO lo local, NUNCA buscar esto en Wikipedia
+    if msg in ["hola", "holaa", "hi", "que onda"]:
+        return jsonify({"resp": "Hola Elviz! Soy JARVIZ, ya estoy aqui. Dime tu duda y la busco en Internet."})
+    if "puedes hacer" in msg or "que haces" in msg or "que sabes" in msg:
+        resp = "Elviz, puedo hacer esto: "
+        resp += "1) Buscar en Internet cualquier duda "
+        resp += "y explicartela. "
+        resp += "2) Darte clima. "
+        resp += "3) Abrir YouTube, Spotify, Gmail. "
+        resp += "4) Guardar tu contexto. "
+        resp += "Prueba con: Quien descubrio America, "
+        resp += "Que es Python, Que es la fotosintesis."
+        return jsonify({"resp": resp})
+    if "hora" in msg:
+        import datetime
+        hora = datetime.datetime.now().strftime("%I:%M %p")
+        return jsonify({"resp": "Son las " + hora})
+    if "america" in msg:
+        return jsonify({"resp": "Elviz, America la descubrio Cristobal Colon el 12 de octubre de 1492. Buscaba Asia pero llego a las Bahamas. Americo Vespucio despues se dio cuenta que era un continente nuevo, por eso se llama America."})
+    # 2. Solo si es duda real, busca en Internet
+    if "que es" in msg or "quien" in msg or "quienes" in msg or "como funciona" in msg or "por que" in msg or "cuando" in msg:
+        # Limpia para Wikipedia
+        q = msg.replace("que es", "")
+        q = q.replace("quien", "")
+        q = q.replace("quienes", "")
+        q = q.replace("como funciona", "")
+        q = q.replace("por que", "")
+        q = q.replace("?", "")
+        q = q.strip()
+        wiki = buscar_wiki(q)
+        if wiki:
+            return jsonify({"resp": wiki})
+        return jsonify({"resp": "Busque en Internet " + q + " y no encontre nada claro. Intenta con otra palabra."})
+    # 3. Groq si hay llave
     if GROQ_KEY and len(GROQ_KEY) > 20:
         try:
             r = requests.post(
@@ -157,11 +140,7 @@ def chat():
                 return jsonify({"resp": texto})
         except:
             pass
-    # Si Groq falla, Internet
-    wiki = buscar_internet(msg_original)
-    if wiki:
-        return jsonify({"resp": wiki})
-    return jsonify({"resp": "Busque en Internet y no encontre: " + msg_original + ". Intenta con otra palabra, ej: Cristobal Colon, Python, Fotosintesis."})
+    return jsonify({"resp": "Te escuche Elviz: " + msg_original + ". Dime una duda concreta, ej: Que es Python, Quien fue Einstein."})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=10000)
