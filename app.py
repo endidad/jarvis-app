@@ -1,830 +1,169 @@
 from flask import Flask, request, jsonify
 import requests
 import os
-import re
-import logging
 
 app = Flask(__name__)
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("JARVIZ119")
+GROQ_KEY = os.environ.get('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', '')
 
-# ==========================================
-# CONFIGURACION DE INTELIGENCIA ARTIFICIAL
-# ==========================================
-
-MODELO_IA = "llama-3.1-8b-instant"
-
-def obtener_clave():
-    nombres = ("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", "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")
-
-    for nombre in nombres:
-        valor = os.environ.get(nombre, "").strip()
-
-        if valor:
-            return valor
-
-    return None
-
-
-def diagnosticar_clave():
-    estado = {
-        "GROQ_KEY": bool(os.environ.get("GROQ_KEY", "").strip()),
-        "GROQ_API_KEY": bool(os.environ.get("GROQ_API_KEY", "").strip())
-    }
-
-    logger.info("DIAGNOSTICO JARVIZ: %s", estado)
-    return estado
-
-
-diagnosticar_clave()
-
-# ==========================================
-# INTERFAZ WEB
-# ==========================================
-
-HTML = r'''
+HTML = '''
 <!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JARVIZ119</title>
-
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIZ</title>
 <style>
 *{box-sizing:border-box}
-
-body{
-background:#f6f0f0;
-font-family:Arial,sans-serif;
-margin:0;
-display:flex;
-justify-content:center;
-}
-
-.phone{
-background:#fff;
-width:100%;
-max-width:420px;
-min-height:100vh;
-padding:18px 16px 10px;
-display:flex;
-flex-direction:column;
-border-radius:28px;
-}
-
-.top{
-display:flex;
-justify-content:space-between;
-align-items:center;
-font-size:12px;
-color:#888;
-}
-
-.top button{
-border:1px solid #ddd;
-background:white;
-border-radius:15px;
-padding:5px 9px;
-cursor:pointer;
-}
-
-.avatar{
-width:80px;
-height:80px;
-border-radius:50%;
-object-fit:cover;
-margin:30px auto 12px;
-display:block;
-border:2px solid #000;
-}
-
-h1{
-text-align:center;
-font-size:28px;
-margin:0;
-color:#111;
-}
-
-.sub{
-text-align:center;
-color:#777;
-font-size:14px;
-line-height:1.5;
-padding:0 18px;
-}
-
-.pills{
-display:flex;
-flex-wrap:wrap;
-justify-content:center;
-gap:8px;
-margin-top:16px;
-}
-
-.pill{
-border:1px solid #ddd;
-background:#fff;
-padding:8px 12px;
-border-radius:20px;
-font-size:12px;
-cursor:pointer;
-}
-
-#chat{
-flex:1;
-overflow-y:auto;
-margin:14px 0;
-text-align:left;
-font-size:14px;
-line-height:1.6;
-white-space:pre-wrap;
-overflow-wrap:break-word;
-color:#222;
-min-height:160px;
-max-height:340px;
-padding:10px;
-background:#fafafa;
-border-radius:15px;
-}
-
-.bar{
-display:flex;
-align-items:center;
-background:#f1f1f1;
-border-radius:25px;
-padding:6px 6px 6px 12px;
-gap:6px;
-}
-
-.bar input{
-flex:1;
-min-width:0;
-border:none;
-background:transparent;
-outline:none;
-font-size:14px;
-padding:10px 0;
-}
-
-.bar button{
-border:none;
-background:#fff;
-padding:10px;
-border-radius:20px;
-font-size:13px;
-cursor:pointer;
-}
-
-.btnEnviar{
-background:#111!important;
-color:#fff;
-}
-
-button:disabled{
-opacity:.5;
-}
-
-</style>
-</head>
-
+body{background:#f6f0f0;font-family:Arial;margin:0;display:flex;justify-content:center}
+.phone{background:#fff;width:100%;max-width:420px;min-height:100vh;padding:18px 16px 10px;display:flex;flex-direction:column;border-radius:28px}
+.top{display:flex;justify-content:space-between;font-size:12px;color:#888}
+.avatar{width:80px;height:80px;border-radius:50%;object-fit:cover;margin:30px auto 12px;display:block;border:2px solid #000}
+h1{text-align:center;font-size:28px;margin:0;color:#111}
+p.sub{text-align:center;color:#777;font-size:14px;line-height:1.5;padding:0 18px}
+.pills{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
+.pill{border:1px solid #ddd;background:#fff;padding:8px 12px;border-radius:20px;font-size:12px;cursor:pointer}
+#chat{flex:1;overflow-y:auto;margin:14px 0;text-align:left;font-size:14px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word;color:#222;max-height:340px;padding:10px;background:#fafafa;border-radius:15px}
+.bar{display:flex;align-items:center;background:#f1f1f1;border-radius:25px;padding:6px 6px 6px 12px;gap:6px}
+.bar input{flex:1;border:none;background:transparent;outline:none;font-size:14px;padding:10px 0}
+.bar button{border:none;background:#fff;width:38px;height:38px;border-radius:50%;font-size:18px;cursor:pointer}
+.btnVoz{background:#111!important;color:#fff}
+</style></head>
 <body>
 <div class="phone">
-
-<div class="top">
-<span id="horaTop"></span>
-
-<span>
-<span id="estadoVoz">Voz OFF</span>
-<button onclick="toggleVoz()">Hablar</button>
-</span>
-</div>
-
-<img class="avatar" src="/static/jarviz.png" alt="JARVIZ">
-
+<div class="top"><span id="horaTop"></span><span><span id="estadoVoz">Voz OFF</span> <button onclick="toggleVoz()" style="border:1px solid #ddd;border-radius:15px;padding:4px 8px">Hablar</button></span></div>
+<img class="avatar" src="jarviz.png" alt="JARVIZ">
 <h1 id="titulo">I am JARVIZ! How can I help you?</h1>
-
-<p class="sub">
-Hola, soy JARVIZ119, tu asistente personal.
-¿Cómo te llamas? Estoy listo para ayudarte.
-</p>
-
+<p class="sub">Hola, soy JARVIZ. Como te llamas? Eres hombre o mujer y cuantos anos tienes? Asi te atiendo mejor y te hablo con respeto.</p>
 <div class="pills">
-
-<button class="pill" onclick="clima()">
-Clima de mi ubicación >
-</button>
-
-<button class="pill" onclick="abrir('https://www.youtube.com')">
-YouTube >
-</button>
-
-<button class="pill" onclick="abrir('https://mail.google.com')">
-Gmail >
-</button>
-
-<button class="pill" onclick="abrir('https://open.spotify.com')">
-Spotify >
-</button>
-
-<button class="pill" onclick="abrir('https://web.whatsapp.com')">
-WhatsApp >
-</button>
-
-<button class="pill" onclick="recomendar()">
-Recomendaciones >
-</button>
-
-<button class="pill" onclick="mostrarHora()">
-Mi hora >
-</button>
-
+<button class="pill" onclick="clima()">Clima de mi ubicacion ></button>
+<button class="pill" onclick="abrir('https://www.youtube.com')">YouTube ></button>
+<button class="pill" onclick="abrir('https://mail.google.com')">Gmail ></button>
+<button class="pill" onclick="abrir('https://open.spotify.com')">Spotify ></button>
+<button class="pill" onclick="abrir('https://wa.me/')">WhatsApp ></button>
+<button class="pill" onclick="recomendar()">Recomendaciones ></button>
+<button class="pill" onclick="enviarTexto('Que hora es en mi ubicacion?')">Mi hora ></button>
 </div>
-
-<div id="chat">JARVIZ: Hola, bienvenido. Estoy listo para ayudarte.</div>
-
+<div id="chat">Hola, soy JARVIZ. Bienvenido. Como te llamas? Dime tu nombre, si eres hombre o mujer y tu edad para atenderte como se debe. En que te ayudo hoy?</div>
 <div class="bar">
-
 <span style="font-size:20px">+</span>
-
-<input id="txt" placeholder="Pregúntame algo...">
-
-<button onclick="escuchar()">🎤</button>
-
-<button class="btnEnviar" id="btnEnviar" onclick="enviar()">
-Enviar
-</button>
-
+<input id="txt" placeholder="Ask me something... Preguntame algo...">
+<button onclick="escuchar()">Micro</button>
+<button class="btnVoz" onclick="enviar()">Enviar</button>
 </div>
 </div>
-
 <script>
-
-let vozActiva = false;
-let enviando = false;
-let miUbicacion = null;
-
-let nombre = localStorage.getItem('jarviz_nombre') || '';
-let genero = localStorage.getItem('jarviz_genero') || '';
-let edad = localStorage.getItem('jarviz_edad') || '';
-
-const chat = document.getElementById('chat');
-const txt = document.getElementById('txt');
-const btnEnviar = document.getElementById('btnEnviar');
-
-function agregarMensaje(autor, mensaje){
-    chat.innerText += '\n\n' + autor + ': ' + mensaje;
-    chat.scrollTop = chat.scrollHeight;
-}
-
-function saludoHora(){
-    const hora = new Date().getHours();
-
-    if(hora >= 6 && hora < 12) return 'Buenos días';
-    if(hora >= 12 && hora < 19) return 'Buenas tardes';
-
-    return 'Buenas noches';
-}
-
-function actualizarHora(){
-    document.getElementById('horaTop').innerText =
-        saludoHora() + ' - ' +
-        new Date().toLocaleTimeString('es-MX', {
-            hour:'2-digit',
-            minute:'2-digit'
-        });
-}
-
-actualizarHora();
-setInterval(actualizarHora, 60000);
-
-function actualizarTitulo(){
-    if(nombre){
-        document.getElementById('titulo').innerText =
-            saludoHora() + ', ' + nombre + '. Soy JARVIZ.';
-    }
-}
-
-actualizarTitulo();
-
-function obtenerUbicacion(){
-    if(!navigator.geolocation) return;
-
-    navigator.geolocation.getCurrentPosition(
-        posicion => {
-            miUbicacion = {
-                lat: posicion.coords.latitude,
-                lon: posicion.coords.longitude
-            };
-        },
-        error => {
-            console.log('Ubicación no disponible:', error.code);
-        },
-        {
-            enableHighAccuracy:true,
-            timeout:10000
-        }
-    );
-}
-
-obtenerUbicacion();
-
-function abrir(url){
-    window.open(url, '_blank', 'noopener,noreferrer');
-}
-
-function toggleVoz(){
-    vozActiva = !vozActiva;
-
-    document.getElementById('estadoVoz').innerText =
-        vozActiva ? 'Voz ON' : 'Voz OFF';
-
-    if(!vozActiva && 'speechSynthesis' in window){
-        speechSynthesis.cancel();
-    }
-}
-
-function hablar(texto){
-    if(!vozActiva) return;
-    if(!('speechSynthesis' in window)) return;
-
-    speechSynthesis.cancel();
-
-    const voz = new SpeechSynthesisUtterance(texto);
-    voz.lang = 'es-MX';
-    voz.rate = 1;
-
-    speechSynthesis.speak(voz);
-}
-
+let vozActiva=false;
+let nombre=localStorage.getItem('jarviz_nombre')||'';
+let genero=localStorage.getItem('jarviz_genero')||'';
+let edad=localStorage.getItem('jarviz_edad')||'';
+let miUbicacion=null;
+function saludoHora(){ let h=new Date().getHours(); if(h>=6&&h<12) return 'Buenos dias'; if(h>=12&&h<19) return 'Buenas tardes'; return 'Buenas noches'; }
+document.getElementById('horaTop').innerText = saludoHora() + ' - ' + new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+if(nombre){ document.getElementById('titulo').innerText = saludoHora() + ', ' + nombre + '. Soy JARVIZ, en que te ayudo?'; }
+if(navigator.geolocation){ navigator.geolocation.getCurrentPosition(p=>{ miUbicacion={lat:p.coords.latitude, lon:p.coords.longitude}; }, ()=>{}, {enableHighAccuracy:true}); }
+function abrir(url){ window.open(url, '_blank'); }
+function toggleVoz(){ vozActiva=!vozActiva; document.getElementById('estadoVoz').innerText = vozActiva ? 'Voz ON' : 'Voz OFF'; if(!vozActiva) speechSynthesis.cancel(); }
+function hablar(t){ if(!vozActiva) return; speechSynthesis.cancel(); let u=new SpeechSynthesisUtterance(t); u.lang='es-MX'; u.rate=1; speechSynthesis.speak(u); }
 function escuchar(){
-    const Reconocimiento =
-        window.SpeechRecognition ||
-        window.webkitSpeechRecognition;
-
-    if(!Reconocimiento){
-        alert('Este navegador no permite reconocimiento de voz.');
-        return;
-    }
-
-    try{
-        const rec = new Reconocimiento();
-        rec.lang = 'es-MX';
-
-        rec.onresult = evento => {
-            txt.value = evento.results[0][0].transcript;
-            enviar();
-        };
-
-        rec.onerror = () => {
-            alert('No pude escucharte. Revisa el permiso del micrófono.');
-        };
-
-        rec.start();
-
-    }catch(error){
-        console.error(error);
-    }
+  try{
+    let rec=new (window.SpeechRecognition||window.webkitSpeechRecognition)(); rec.lang='es-MX';
+    rec.onresult=e=>{ document.getElementById('txt').value=e.results[0][0].transcript; enviar(); };
+    rec.onerror=()=>{ alert('No pude escucharte. Permite el microfono y vuelve a intentar.'); };
+    rec.start();
+  }catch(e){ alert('Tu navegador no soporta microfono, escribe por favor.'); }
 }
-
-function recomendar(){
-    const mensaje =
-        'Puedes preguntarme sobre tecnología, Python, SQL, redes, clima y música. También puedes utilizar los botones para abrir aplicaciones.';
-
-    agregarMensaje('JARVIZ', mensaje);
-    hablar(mensaje);
+function recomendar(){ let t='Te recomiendo: 1) Preguntame el clima de tu ubicacion 2) Pideme musica en YouTube 3) Abre tu Gmail con el boton 4) Preguntame la hora de tu ciudad 5) Si quieres que te hable, activa el boton Hablar'; let c=document.getElementById('chat'); c.innerText+='\\n\\nJARVIZ: '+t; c.scrollTop=c.scrollHeight; hablar(t); }
+function clima(){ if(!miUbicacion){ alert('Permite tu ubicacion para darte tu clima exacto'); return; } enviarTexto('Dame el clima de mi ubicacion, avisame si va a llover o si hay mucho sol. Mi lat es '+miUbicacion.lat+' y lon '+miUbicacion.lon); }
+async function enviar(){ let v=document.getElementById('txt').value; if(!v) return; enviarTexto(v); }
+async function enviarTexto(v){
+ let chat=document.getElementById('chat'); chat.innerText+='\\n\\nTu: '+v; document.getElementById('txt').value='';
+ let r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg:v,nombre:nombre,genero:genero,edad:edad,lat:miUbicacion?miUbicacion.lat:null,lon:miUbicacion?miUbicacion.lon:null})});
+ let d=await r.json();
+ chat.innerText+='\\n\\nJARVIZ: '+d.resp;
+ chat.scrollTop=chat.scrollHeight; hablar(d.resp);
+ if(d.nombre){ nombre=d.nombre; localStorage.setItem('jarviz_nombre',nombre); }
+ if(d.genero){ genero=d.genero; localStorage.setItem('jarviz_genero',genero); }
+ if(d.edad){ edad=d.edad; localStorage.setItem('jarviz_edad',edad); }
 }
-
-function mostrarHora(){
-    const mensaje = 'Son las ' +
-        new Date().toLocaleTimeString('es-MX');
-
-    agregarMensaje('JARVIZ', mensaje);
-    hablar(mensaje);
-}
-
-function clima(){
-    if(!miUbicacion){
-        agregarMensaje(
-            'JARVIZ',
-            'Necesito permiso para conocer tu ubicación.'
-        );
-
-        obtenerUbicacion();
-        return;
-    }
-
-    enviarTexto('Dame el clima de mi ubicación');
-}
-
-async function enviar(){
-    const mensaje = txt.value.trim();
-
-    if(!mensaje) return;
-
-    await enviarTexto(mensaje);
-}
-
-async function enviarTexto(mensaje){
-    if(enviando) return;
-
-    enviando = true;
-    btnEnviar.disabled = true;
-
-    agregarMensaje('Tú', mensaje);
-    txt.value = '';
-
-    let respuesta = '';
-
-    const controlador = new AbortController();
-
-    const temporizador = setTimeout(
-        () => controlador.abort(),
-        35000
-    );
-
-    try{
-        const solicitud = await fetch('/chat', {
-            method:'POST',
-
-            headers:{
-                'Content-Type':'application/json'
-            },
-
-            body:JSON.stringify({
-                msg:mensaje,
-                nombre:nombre,
-                genero:genero,
-                edad:edad,
-                lat:miUbicacion ? miUbicacion.lat : null,
-                lon:miUbicacion ? miUbicacion.lon : null
-            }),
-
-            signal:controlador.signal
-        });
-
-        if(!solicitud.ok){
-            throw new Error('HTTP ' + solicitud.status);
-        }
-
-        const datos = await solicitud.json();
-
-        respuesta = datos.resp || 'No recibí una respuesta válida.';
-
-        if(datos.nombre){
-            nombre = datos.nombre;
-            localStorage.setItem('jarviz_nombre', nombre);
-            actualizarTitulo();
-        }
-
-        if(datos.genero){
-            genero = datos.genero;
-            localStorage.setItem('jarviz_genero', genero);
-        }
-
-        if(datos.edad){
-            edad = datos.edad;
-            localStorage.setItem('jarviz_edad', edad);
-        }
-
-    }catch(error){
-        console.error('ERROR JARVIZ:', error);
-
-        respuesta = error.name === 'AbortError'
-            ? 'La conexión tardó demasiado.'
-            : 'No pude comunicarme con el servidor de JARVIZ.';
-
-    }finally{
-        clearTimeout(temporizador);
-        enviando = false;
-        btnEnviar.disabled = false;
-    }
-
-    agregarMensaje('JARVIZ', respuesta);
-    hablar(respuesta);
-}
-
-txt.addEventListener('keydown', evento => {
-    if(evento.key === 'Enter'){
-        enviar();
-    }
-});
-
-</script>
-</body>
-</html>
+document.getElementById('txt').addEventListener('keydown',e=>{ if(e.key==='Enter') enviar(); });
+</script></body></html>
 '''
 
-# ==========================================
-# PAGINA PRINCIPAL
-# ==========================================
-
-@app.route("/")
+@app.route('/')
 def inicio():
     return HTML
 
-
-# ==========================================
-# VERIFICACION DEL SERVIDOR
-# ==========================================
-
-@app.route("/health")
-def health():
-    return jsonify({
-        "estado": "online",
-        "asistente": "JARVIZ119"
-    })
-
-
-# ==========================================
-# CHAT PRINCIPAL
-# ==========================================
-
-@app.route("/chat", methods=["POST"])
+@app.route('/chat', methods=['POST'])
 def chat():
+    data = request.json or {}
+    msg_original = data.get('msg','')
+    msg = msg_original.lower()
+    nombre = data.get('nombre','')
+    genero = data.get('genero','')
+    edad = data.get('edad','')
+    lat = data.get('lat')
+    lon = data.get('lon')
 
-    data = request.get_json(silent=True) or {}
+    malas = ('xxx', 'porno', 'http://', 'https://', 'www.', 'free money', 'ganar dinero facil')
+    if any(x in msg for x in malas) and 'youtube' not in msg and 'gmail' not in msg:
+        return jsonify({'resp':'Lo siento, por seguridad no puedo abrir ese tipo de enlaces. Te ayudo con clima, YouTube, Gmail o recomendaciones?','nombre':nombre,'genero':genero,'edad':edad})
 
-    mensaje_original = str(data.get("msg") or "").strip()
-    mensaje = mensaje_original.lower()
-
-    nombre = str(data.get("nombre") or "")
-    genero = str(data.get("genero") or "")
-    edad = str(data.get("edad") or "")
-
-    lat = data.get("lat")
-    lon = data.get("lon")
-
-    def responder(texto):
-        return jsonify({
-            "resp": texto,
-            "nombre": nombre,
-            "genero": genero,
-            "edad": edad
-        })
-
-    if not mensaje_original:
-        return responder("Escriba un mensaje para continuar.")
-
-    # ======================================
-    # MEMORIA PERSONAL
-    # ======================================
-
-    coincidencia = re.search(
-        r"me llamo\s+([\wÁÉÍÓÚáéíóúñÑ]+)",
-        mensaje_original,
-        re.IGNORECASE
-    )
-
-    if coincidencia:
-        nombre = coincidencia.group(1).capitalize()
-
-    if "soy hombre" in mensaje:
-        genero = "hombre"
-
-    if "soy mujer" in mensaje:
-        genero = "mujer"
-
-    coincidencia_edad = re.search(
-        r"tengo\s+(\d{1,3})\s+años?",
-        mensaje,
-        re.IGNORECASE
-    )
-
-    if coincidencia_edad:
-        edad = coincidencia_edad.group(1)
-
-    # ======================================
-    # CLIMA
-    # ======================================
-
-    if "clima" in mensaje:
-
-        if lat is None or lon is None:
-            return responder(
-                "Necesito su ubicación para consultar el clima."
-            )
-
+    if 'me llamo' in msg:
         try:
-            lat = float(lat)
-            lon = float(lon)
+            nombre = msg.split('me llamo')[1].strip().split()[0].capitalize()
+        except:
+            pass
+    if 'soy hombre' in msg or 'soy masculino' in msg:
+        genero='hombre'
+    if 'soy mujer' in msg or 'soy femenina' in msg:
+        genero='mujer'
+    if 'tengo' in msg and 'anos' in msg:
+        try:
+            edad = msg.split('tengo')[1].split('anos')[0].strip()
+        except:
+            pass
 
-            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise ValueError("Coordenadas inválidas")
+    if 'clima' in msg:
+        if lat and lon:
+            try:
+                c = requests.get(f'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,precipitation,weather_code&timezone=auto', timeout=6).json()
+                temp = c['current']['temperature_2m']
+                lluvia = c['current']['precipitation']
+                if lluvia>0:
+                    aviso='Aviso: Va a llover, lleva paraguas y no salgas sin impermeable.'
+                elif temp>=28:
+                    aviso='Aviso: Hay mucho sol, usa bloqueador, gorra y toma mucha agua.'
+                else:
+                    aviso='El clima esta tranquilo. Si sales, lleva algo ligero.'
+                trato = 'senor' if genero=='hombre' else 'senora' if genero=='mujer' else ''
+                return jsonify({'resp':f'Con mucho gusto {trato} {nombre}. En su ubicacion ahorita hay {temp} grados. {aviso} Quiere que le avise manana temprano?','nombre':nombre,'genero':genero,'edad':edad})
+            except:
+                pass
+        else:
+            return jsonify({'resp':'Para darle su clima exacto, permitame usar su ubicacion en su celular. Active la ubicacion y pique de nuevo Clima.','nombre':nombre,'genero':genero,'edad':edad})
 
-            respuesta_clima = requests.get(
-                "https://api.open-meteo.com/v1/forecast",
+    if 'hora' in msg:
+        return jsonify({'resp':'Su hora es la que ve en la parte de arriba de JARVIZ, esa es la hora de su ubicacion, no la del servidor. Si me dice su ciudad se la confirmo exacta.','nombre':nombre,'genero':genero,'edad':edad})
 
-                params={
-                    "latitude":lat,
-                    "longitude":lon,
-                    "current":"temperature_2m,precipitation,weather_code",
-                    "timezone":"auto"
-                },
+    no_se = ['hackear','espiar','contrasena de otra','ubicacion de otra persona','robar']
+    if any(x in msg for x in no_se):
+        return jsonify({'resp':'Lo siento, no he llegado a esa actualizacion. Pero si le puedo ayudar con clima, hora, YouTube, Gmail, Spotify y recomendaciones.','nombre':nombre,'genero':genero,'edad':edad})
 
-                timeout=10
-            )
-
-            respuesta_clima.raise_for_status()
-
-            datos = respuesta_clima.json()["current"]
-
-            temperatura = datos["temperature_2m"]
-            precipitacion = datos["precipitation"]
-
-            if precipitacion > 0:
-                aviso = "Se están registrando precipitaciones."
-
-            elif temperatura >= 28:
-                aviso = "Hace calor. Recuerde hidratarse."
-
-            else:
-                aviso = "La temperatura es moderada."
-
-            return responder(
-                f"En su ubicación hay {temperatura} grados. {aviso}"
-            )
-
-        except Exception as error:
-            logger.error(
-                "ERROR CLIMA: %s: %s",
-                type(error).__name__,
-                str(error)
-            )
-
-            return responder(
-                "No pude consultar el clima en este momento."
-            )
-
-    # ======================================
-    # CONTEXTO DE PERSONALIDAD
-    # ======================================
-
-    sistema = f"""
-Eres JARVIZ119, un asistente personal inteligente.
-
-Hablas español.
-
-Trata al usuario con respeto y amabilidad.
-
-Responde de manera breve, clara y organizada.
-
-Nombre del usuario: {nombre or 'No registrado'}
-Género: {genero or 'No registrado'}
-Edad: {edad or 'No registrada'}
-
-Ayudas con:
-- Python
-- SQL
-- Redes
-- Programación
-- Tecnología
-- Preguntas generales
-- Recomendaciones
-
-Si el usuario solicita pasos, explica paso a paso.
-
-No inventes información.
-
-No afirmes haber abierto aplicaciones.
-
-Puedes indicar al usuario que utilice los botones
-de YouTube, Gmail, Spotify y WhatsApp.
-"""
-
-    # ======================================
-    # CONEXION CON GROQ
-    # ======================================
-
-    clave = obtener_clave()
-
-    if not clave:
-
-        diagnosticar_clave()
-
-        logger.error(
-            "JARVIZ119: No se encontró ninguna clave API."
-        )
-
-        return responder(
-            "Mi conexión con la inteligencia artificial "
-            "no está configurada. Revise las variables "
-            "de entorno del servidor."
-        )
+    sistema = f'Eres JARVIZ, asistente formal estilo Alexa. Habla de usted, con respeto. Usuario: nombre={nombre or "usuario"}, genero={genero}, edad={edad}. Si es nino/a habla mas sencillo y amable. Si no sabes algo di exactamente: Lo siento, no he llegado a esa actualizacion. Nunca cortes el texto. Si pregunta por Gmail, YouTube, Spotify dile que use los botones que abren en otra pestana sin cerrar JARVIZ. Si pregunta clima pide ubicacion.'
 
     try:
-        respuesta_api = requests.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-
-            headers={
-                "Authorization": "Bearer " + clave,
-                "Content-Type": "application/json"
-            },
-
-            json={
-                "model": MODELO_IA,
-
-                "messages": [
-                    {
-                        "role":"system",
-                        "content":sistema
-                    },
-                    {
-                        "role":"user",
-                        "content":mensaje_original
-                    }
-                ],
-
-                "temperature":0.7,
-                "max_tokens":500
-            },
-
-            timeout=30
+        if not GROQ_KEY:
+            raise ValueError('Falta configurar GROQ_KEY')
+        r = requests.post(
+            'https://api.groq.com/openai/v1/chat/completions',
+            headers={'Authorization': 'Bearer ' + GROQ_KEY, 'Content-Type': 'application/json'},
+            json={'model': 'llama-3.1-8b-instant', 'messages': [{'role': 'system', 'content': sistema}, {'role': 'user', 'content': msg_original}]},
+            timeout=15
         )
+        r.raise_for_status()
+        resp = r.json()['choices'][0]['message']['content']
+    except Exception as e:
+        print('ERROR JARVIZ:', type(e).__name__, str(e))
+        resp = 'Lo siento, tuve un problema de conexion. Intente nuevamente.'
+    return jsonify({'resp':resp,'nombre':nombre,'genero':genero,'edad':edad})
 
-        if respuesta_api.status_code == 200:
-
-            resultado = respuesta_api.json()
-
-            texto = resultado["choices"][0]["message"]["content"]
-
-            return responder(
-                texto or "No recibí contenido de la IA."
-            )
-
-        elif respuesta_api.status_code == 401:
-
-            logger.error("ERROR GROQ: 401")
-
-            return responder(
-                "Mi clave API fue rechazada por Groq."
-            )
-
-        elif respuesta_api.status_code == 403:
-
-            logger.error("ERROR GROQ: 403")
-
-            return responder(
-                "Groq ha rechazado el acceso."
-            )
-
-        elif respuesta_api.status_code == 429:
-
-            logger.error("ERROR GROQ: 429")
-
-            return responder(
-                "He alcanzado temporalmente mi límite de solicitudes."
-            )
-
-        else:
-
-            logger.error(
-                "ERROR GROQ: HTTP %s",
-                respuesta_api.status_code
-            )
-
-            return responder(
-                "La inteligencia artificial no pudo procesar la solicitud."
-            )
-
-    except requests.exceptions.Timeout:
-
-        logger.error("ERROR GROQ: TIMEOUT")
-
-        return responder(
-            "La inteligencia artificial está tardando demasiado."
-        )
-
-    except requests.exceptions.ConnectionError:
-
-        logger.error("ERROR GROQ: CONNECTION ERROR")
-
-        return responder(
-            "No pude establecer conexión con el servidor de IA."
-        )
-
-    except Exception as error:
-
-        logger.error(
-            "ERROR INTERNO JARVIZ: %s: %s",
-            type(error).__name__,
-            str(error)
-        )
-
-        return responder(
-            "He encontrado un problema interno al procesar su mensaje."
-        )
-
-
-# ==========================================
-# ARRANQUE DEL SERVIDOR
-# ==========================================
-
-if __name__ == "__main__":
-
-    puerto = int(os.environ.get("PORT", 10000))
-
-    app.run(
-        host="0.0.0.0",
-        port=puerto
-    )
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=10000)
