@@ -14,7 +14,10 @@ GROQ_KEY = (
     or os.environ.get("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")
     or ""
 ).strip()
-
+print("DIAGNOSTICO GROQ:", {
+    "GROQ_KEY": bool(os.environ.get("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")),
+    "GROQ_API_KEY": bool(os.environ.get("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"))
+}, flush=True)
 MODELO_IA = "llama-3.1-8b-instant"
 
 # ==========================================
