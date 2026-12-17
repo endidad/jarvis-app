@@ -6,36 +6,87 @@ GROQ_KEY = os.environ.get("gsk_3sRBeig0w4oVPaLZyJRuWGdyb3FYRCC1OvAmpTWa4x7Qho2UL
 @app.route("/")
 def inicio():
     h = ""
-    h += "<html><head><title>JARVIZ</title></head><body>"
+    h += "<html><head>"
+    h += "<meta name='viewport'"
+    h += " content='width=device-width, initial-scale=1'>"
+    h += "<title>JARVIZ</title>"
+    h += "<style>"
+    h += "body{background:#f6f0f0;font-family:Arial;"
+    h += "margin:0;display:flex;justify-content:center}"
+    h += ".phone{background:#fff;width:100%;"
+    h += "max-width:420px;min-height:100vh;"
+    h += "padding:18px 16px 10px;display:flex;"
+    h += "flex-direction:column;border-radius:28px}"
+    h += "h1{text-align:center;font-size:26px;margin:0}"
+    h += "p.sub{text-align:center;color:#777;font-size:14px}"
+    h += "#chat{flex:1;background:#fafafa;"
+    h += "border-radius:15px;padding:12px;"
+    h += "margin:12px 0;white-space:pre-wrap;"
+    h += "line-height:1.6;font-size:15px;"
+    h += "overflow-y:auto;max-height:380px}"
+    h += ".bar{display:flex;background:#f1f1f1;"
+    h += "border-radius:25px;padding:6px;gap:6px}"
+    h += ".bar input{flex:1;border:none;"
+    h += "background:transparent;outline:none;"
+    h += "font-size:15px;padding:10px 0}"
+    h += ".bar button{border:none;background:#111;"
+    h += "color:#fff;width:40px;height:40px;"
+    h += "border-radius:50%;font-size:16px}"
+    h += "</style></head><body>"
+    h += "<div class='phone'>"
     h += "<h1>I am JARVIZ!</h1>"
-    h += "<p>Hola, soy JARVIZ con Internet</p>"
-    h += "<div id='chat'>Hola, bienvenido.</div>"
-    h += "<input id='txt' placeholder='Preguntame algo'>"
-    h += "<button onclick='enviar()'>Enviar</button>"
+    h += "<p class='sub'>Conectado a Internet</p>"
+    h += "<div id='chat'>Hola Elviz, preguntame algo.</div>"
+    h += "<div class='bar'>"
+    h += "<input id='txt' placeholder='Preguntame algo...'>"
+    h += "<button onclick='enviar()'>></button>"
+    h += "</div></div>"
     h += "<script>"
     h += "async function enviar(){"
     h += "let v=document.getElementById('txt').value;"
     h += "if(!v) return;"
     h += "let c=document.getElementById('chat');"
-    h += "c.innerText=c.innerText+' Tu: '+v;"
+    h += "c.innerText=c.innerText+'\\n\\nTu: '+v;"
     h += "document.getElementById('txt').value='';"
+    h += "c.innerText=c.innerText+'\\n\\nJARVIZ: Buscando en Internet...';"
     h += "let r=await fetch('/chat',"
     h += "{method:'POST',"
     h += "headers:{'Content-Type':'application/json'},"
     h += "body:JSON.stringify({msg:v})});"
     h += "let d=await r.json();"
-    h += "c.innerText=c.innerText+' JARVIZ: '+d.resp;"
+    h += "c.innerText=c.innerText.replace("
+    h += "'Buscando en Internet...',d.resp);"
+    h += "c.scrollTop=c.scrollHeight;"
     h += "}"
     h += "</script></body></html>"
     return h
 
-def buscar_wiki(pregunta):
+def limpiar(pregunta):
+    q = pregunta.lower()
+    q = q.replace("quien", " ")
+    q = q.replace("quién", " ")
+    q = q.replace("que es", " ")
+    q = q.replace("qué es", " ")
+    q = q.replace("dime", " ")
+    q = q.replace("me puedes decir", " ")
+    q = q.replace("por que", " ")
+    q = q.replace("porque", " ")
+    q = q.replace("como", " ")
+    q = q.replace("cuando", " ")
+    q = q.replace("donde", " ")
+    q = q.replace("?", " ")
+    q = q.replace("!", " ")
+    q = q.strip()
+    return q
+
+def buscar_wiki(termino):
     try:
-        q = urllib.parse.quote(pregunta)
         u1 = "https://es.wikipedia.org/w/api.php"
         u1 += "?action=query&list=search&srsearch="
-        u1 += q + "&format=json"
-        r = requests.get(u1, timeout=8)
+        u1 += urllib.parse.quote(termino)
+        u1 += "&format=json"
+        head = {"User-Agent": "JARVIZ/1.0"}
+        r = requests.get(u1, headers=head, timeout=8)
         datos = r.json()
         lista = datos.get("query", {}).get("search", [])
         if not lista:
@@ -43,13 +94,43 @@ def buscar_wiki(pregunta):
         titulo = lista[0]["title"]
         u2 = "https://es.wikipedia.org/api/rest_v1/"
         u2 += "page/summary/" + urllib.parse.quote(titulo)
-        r2 = requests.get(u2, timeout=8)
+        r2 = requests.get(u2, headers=head, timeout=8)
         d2 = r2.json()
         resumen = d2.get("extract", "")
         if resumen:
             res = "Segun Wikipedia - "
             res += titulo + ": " + resumen
             return res
+    except Exception as e:
+        print("WIKI ERROR", e)
+    return None
+
+def buscar_internet(pregunta):
+    # Intento 1: con la pregunta limpia
+    limpio = limpiar(pregunta)
+    res = buscar_wiki(limpio)
+    if res:
+        return res
+    # Intento 2: con la pregunta original
+    res = buscar_wiki(pregunta)
+    if res:
+        return res
+    # Intento 3: con la ultima palabra importante
+    partes = limpio.split()
+    if len(partes) > 0:
+        res = buscar_wiki(partes[-1])
+        if res:
+            return res
+    # Intento 4: DuckDuckGo
+    try:
+        u = "https://api.duckduckgo.com/?q="
+        u += urllib.parse.quote(pregunta)
+        u += "&format=json&no_html=1"
+        r = requests.get(u, timeout=8)
+        d = r.json()
+        txt = d.get("AbstractText", "")
+        if txt:
+            return "Segun DuckDuckGo: " + txt
     except:
         pass
     return None
@@ -60,15 +141,10 @@ def chat():
     msg_original = data.get("msg", "")
     msg = msg_original.lower()
     if msg.strip() == "hola":
-        return jsonify({"resp": "Hola Elviz, ya estoy con Internet"})
-    if "hora" in msg:
-        import datetime
-        hora = datetime.datetime.now().strftime("%I:%M %p")
-        return jsonify({"resp": "Son las " + hora})
-    # Intenta Groq
+        return jsonify({"resp": "Hola Elviz, ya tengo Internet arreglado."})
+    # Intenta Groq primero
     if GROQ_KEY and len(GROQ_KEY) > 20:
         try:
-            sistema = "Eres JARVIZ, responde completo."
             r = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": "Bearer " + GROQ_KEY},
@@ -81,11 +157,11 @@ def chat():
                 return jsonify({"resp": texto})
         except:
             pass
-    # Si Groq falla, busca en Internet
-    wiki = buscar_wiki(msg_original)
+    # Si Groq falla, Internet
+    wiki = buscar_internet(msg_original)
     if wiki:
         return jsonify({"resp": wiki})
-    return jsonify({"resp": "Busque en Internet y no encontre: " + msg_original})
+    return jsonify({"resp": "Busque en Internet y no encontre: " + msg_original + ". Intenta con otra palabra, ej: Cristobal Colon, Python, Fotosintesis."})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=10000)
