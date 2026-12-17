@@ -9,7 +9,7 @@ import re
 
 app = Flask(__name__)
 
-GROQ_KEY = os.environ.get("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", "").strip()
+GROQ_KEY = os.environ.get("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") or os.environ.get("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", "")
 
 MODELO_IA = "llama-3.1-8b-instant"
 
