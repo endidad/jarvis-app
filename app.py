@@ -1,7 +1,7 @@
 import os
 import requests
 from flask import Flask, request, jsonify
-aplicacion = Flask(__name__)
+app = Flask(__name__)
 
 # CORREGIDO 1: Ya no va la llave aquí, va en Render
 GROQ_KEY = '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', "")
