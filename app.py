@@ -124,4 +124,4 @@ def chat():
     # --- 6. IA CON GROQ, SI FALLA CONTESTA EN MODO SIMPLE PERO CONTESTA ---
     resp_ia = ia(msg_original, contexto, urgente)
     if resp_ia: return jsonify({'resp':resp_ia})
-    return jsonify({'resp':f'Te escuché, me dijiste: "{msg_original}". Mi IA de Groq no está conectada ahorita, pero sí te contesto y sí puedo hacer clima, música, llamadas y hora
+    return jsonify({'resp':f'Te escuché, me dijiste: '"{msg_original}" "Mi IA de Groq no está conectada ahorita, pero sí te contesto y sí puedo hacer clima, música, llamadas y hora"
